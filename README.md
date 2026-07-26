@@ -6,6 +6,13 @@ and recommends the next best product for each segment and each customer.
 
 Built for the VIT Campus Hackathon problem statement.
 
+### ▶ [Try the live demo](https://bank-segmentation-agent-zdzembv9xtbfspkfuzmahr.streamlit.app/)
+
+<https://bank-segmentation-agent-zdzembv9xtbfspkfuzmahr.streamlit.app/>
+
+The hosted app generates its dataset on first load, so give it a few seconds to warm up.
+Start on the **Chat** tab and paste one of the reference queries below.
+
 ---
 
 ## What it does
@@ -57,14 +64,45 @@ python -m bankagent.cli pipeline                                # every artifact
 streamlit run src/bankagent/app.py                              # the front-end
 ```
 
-Optional, for LLM-written commentary and smarter intent parsing:
+## LLM configuration (optional)
+
+The agent uses an LLM for two things only: parsing intent from the question, and writing the
+prose around the numbers. **No figure is ever produced by a language model** — every value comes
+from pandas or scikit-learn. Remove the key and the segments, CSVs and metrics are identical;
+only the intent routing falls back to keyword matching and the commentary to templates.
+
+Default provider is **Groq**, whose free tier needs no credit card:
 
 ```bash
-cp .env.example .env        # then paste your ANTHROPIC_API_KEY
+cp .env.example .env        # then paste your GROQ_API_KEY
 ```
 
-Without a key the agent still works: a deterministic keyword router takes over, so the
-demo never depends on the network.
+```
+LLM_PROVIDER=groq
+GROQ_API_KEY=gsk_xxxxxxxxxxxxxxxxxxxxxxxx
+LLM_MODEL=llama-3.3-70b-versatile
+```
+
+Get a key at [console.groq.com/keys](https://console.groq.com/keys).
+
+Groq, xAI and Gemini all expose OpenAI-compatible endpoints, so switching provider is an
+environment variable rather than a code change:
+
+| Provider | Env vars |
+|---|---|
+| Groq (default) | `LLM_PROVIDER=groq` · `GROQ_API_KEY=gsk_...` · `LLM_MODEL=llama-3.3-70b-versatile` |
+| xAI (Grok) | `LLM_PROVIDER=xai` · `XAI_API_KEY=xai-...` · `LLM_MODEL=grok-4-1-fast` |
+| Gemini | `LLM_PROVIDER=gemini` · `GEMINI_API_KEY=AIza...` · `LLM_MODEL=gemini-2.0-flash` |
+
+Model names get deprecated regularly. To see what your key can actually call:
+
+```bash
+python -c "from bankagent.agent import llm; print(llm.list_models())"
+```
+
+A wrong model name returns a 404, which the adapter catches and falls back from silently — so
+check this rather than assuming the LLM path is live. Look for `(llm)` instead of `(rules)` in
+the router trace line to confirm.
 
 ## Interfaces
 
@@ -86,8 +124,8 @@ streamlit run src/bankagent/app.py
 
 ```
                        ┌──────────────────────────────┐
-   natural language ──►│  Intent Router                │  LLM (Claude) with a
-                       │  intent + params + missing    │  deterministic fallback
+   natural language ──►│  Intent Router                │  Groq / OpenAI-compatible LLM
+                       │  intent + params + missing    │  with a deterministic fallback
                        └──────────────┬───────────────┘
                                       ▼
                        ┌──────────────────────────────┐
@@ -126,15 +164,18 @@ bank reviews them manually instead of mailing them the wrong offer.
 
 `python -m bankagent.cli ask "how good is the segmentation model?"`
 
-| Metric | Meaning |
-|---|---|
-| Silhouette | separation between segments (higher is better) |
-| Davies-Bouldin | cluster compactness vs separation (lower is better) |
-| Calinski-Harabasz | variance ratio criterion |
-| Bootstrap ARI | do the segments survive resampling? |
-| Surrogate fidelity | % of assignments reproducible by a depth-3 rule tree |
-| Edge-case % | share of customers near a boundary |
-| Rule-vs-ML disagreement | where the two strategies differ |
+| Metric | Meaning | Latest run |
+|---|---|---|
+| Silhouette | separation between segments (higher is better) | 0.28 |
+| Davies-Bouldin | cluster compactness vs separation (lower is better) | 1.48 |
+| Calinski-Harabasz | variance ratio criterion | 990 |
+| Bootstrap ARI | do the segments survive resampling? | 0.99 |
+| Surrogate fidelity | % of assignments reproducible by a depth-3 rule tree | 97.1% |
+| Edge-case % | share of customers near a boundary | 7.9% |
+| Rule-vs-ML disagreement | where the two strategies differ | 21.5% |
+
+A silhouette of 0.28 is modest, and it is reported rather than tuned away: real customer
+behaviour overlaps, and a high-balance customer who transacts rarely is a real person, not noise.
 
 ## Outputs
 
@@ -150,7 +191,8 @@ bank reviews them manually instead of mailing them the wrong offer.
 
 ## Using your own data
 
-Drop two CSVs into `data/raw/` and the whole pipeline runs unchanged.
+Drop two CSVs into `data/raw/` and the whole pipeline runs unchanged. Thresholds are quantiles
+rather than fixed rupee amounts, so they transfer to a portfolio of any size.
 
 `customers.csv`: `customer_id, age, gender, city, occupation, annual_income, tenure_months,
 credit_score, opening_balance, num_products, products_held` (pipe-separated)
@@ -158,10 +200,37 @@ credit_score, opening_balance, num_products, products_held` (pipe-separated)
 `transactions.csv`: `txn_id, customer_id, txn_date, txn_type` (DEBIT/CREDIT)`, amount, channel,
 category, balance_after`
 
+## Deploying to Streamlit Community Cloud
+
+1. Push the repo to GitHub (public).
+2. On [share.streamlit.io](https://share.streamlit.io), point the app at `src/bankagent/app.py`,
+   with `requirements.txt` at the repo root.
+3. Add the key under **App settings → Secrets**, in TOML form:
+
+   ```toml
+   LLM_PROVIDER = "groq"
+   GROQ_API_KEY = "gsk_xxxxxxxxxxxxxxxxxxxxxxxx"
+   LLM_MODEL = "llama-3.3-70b-versatile"
+   ```
+
+Streamlit secrets are read through `st.secrets`, so `app.py` bridges them into the environment
+before anything imports the agent. That is what lets one `llm.py` work locally from `.env` and
+in the cloud from secrets:
+
+```python
+import os, streamlit as st
+for k, v in st.secrets.items():
+    os.environ.setdefault(k, str(v))
+```
+
+The hosted filesystem is ephemeral: raw CSVs are gitignored, so the app regenerates the dataset
+on first load and again after any container restart. That is by design — nothing needs to be
+committed for the demo to work.
+
 ## Tests
 
 ```bash
-pytest -q          # 28 tests: features, segmentation, router, explainability, agent end to end
+pytest -q          # 30 tests: features, segmentation, router, explainability, agent end to end
 ```
 
 ## Repository layout
