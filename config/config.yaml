@@ -1,0 +1,22 @@
+data:
+  n_customers: 2000
+  months: 12
+  random_seed: 42
+
+segmentation:
+  method: hybrid          # rules | ml | hybrid
+  k: 3                    # number of clusters for the ML path
+  k_search: [3, 7]        # silhouette search range when k is null
+  priority_balance_quantile: 0.75
+  priority_txn_quantile: 0.60
+  dormant_recency_days: 90
+  dormant_txn_per_month: 1.0
+  edge_case_silhouette: 0.05
+
+recommendation:
+  top_n_products: 3
+  upgrade_probability_threshold: 0.35
+
+llm:
+  model: claude-sonnet-4-6
+  max_tokens: 1200
