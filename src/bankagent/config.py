@@ -48,7 +48,7 @@ class Settings:
     top_n_products: int = 3
     upgrade_probability_threshold: float = 0.35
     # llm
-    model: str = "claude-sonnet-4-6"
+    model: str = "llama-3.3-70b-versatile"
     max_tokens: int = 1200
     segment_names: tuple = ("Priority", "Regular", "Dormant")
 
@@ -71,13 +71,14 @@ class Settings:
         s.edge_case_silhouette = seg.get("edge_case_silhouette", s.edge_case_silhouette)
         s.top_n_products = rec.get("top_n_products", s.top_n_products)
         s.upgrade_probability_threshold = rec.get("upgrade_probability_threshold", s.upgrade_probability_threshold)
-        s.model = os.getenv("ANTHROPIC_MODEL", llm.get("model", s.model))
+        s.model = os.getenv("LLM_MODEL", llm.get("model", s.model))
         s.max_tokens = llm.get("max_tokens", s.max_tokens)
         return s
 
     @property
     def llm_enabled(self) -> bool:
-        return bool(os.getenv("ANTHROPIC_API_KEY"))
+        from .agent import llm as _llm
+        return _llm.available()
 
 
 SETTINGS = Settings.load()

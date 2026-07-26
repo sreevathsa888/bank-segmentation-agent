@@ -18,5 +18,5 @@ recommendation:
   upgrade_probability_threshold: 0.35
 
 llm:
-  model: claude-sonnet-4-6
+  model: llama-3.3-70b-versatile
   max_tokens: 1200
