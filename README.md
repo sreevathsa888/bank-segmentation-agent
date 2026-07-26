@@ -4,7 +4,7 @@ An agent-driven analytics system that reads a bank's customer and transaction da
 natural-language questions about it, segments the customer base, explains every assignment,
 and recommends the next best product for each segment and each customer.
 
-Built for the VIT Campus Hackathon problem statement.
+
 
 ### ▶ [Try the live demo](https://bank-segmentation-agent-zdzembv9xtbfspkfuzmahr.streamlit.app/)
 
